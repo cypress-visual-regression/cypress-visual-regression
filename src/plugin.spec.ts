@@ -1,7 +1,8 @@
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { expect } from 'vitest'
+import { PNG } from 'pngjs'
 import { compareSnapshots, updateSnapshot, type VisualRegressionOptions, type UpdateSnapshotOptions } from './plugin'
 
 type CompareSnapshotsOptions = VisualRegressionOptions & { retryAttempt: number }
@@ -211,6 +212,34 @@ describe('plugin', () => {
           const isDiffGenerated = existsSync(path.join(options.diffDirectory, options.spec.relative, 'enjuto.png'))
           expect(isDiffGenerated).toBe(true)
           rmSync('./src/fixtures/diff', { recursive: true })
+        })
+
+        it('should not report a small failing difference as 0.00', async () => {
+          const directory = mkdtempSync(path.join(tmpdir(), 'cypress-visual-regression-'))
+          const basePath = path.join(directory, baseUpdateOptions.spec.relative, 'tiny.png')
+          const actualPath = path.join(directory, 'actual.png')
+          mkdirSync(path.dirname(basePath), { recursive: true })
+          const image = new PNG({ width: 100, height: 100 })
+          image.data.fill(255)
+          writeFileSync(basePath, PNG.sync.write(image))
+          image.data.set([0, 0, 0, 255], 0)
+          writeFileSync(actualPath, PNG.sync.write(image))
+
+          const result = await compareSnapshots({
+            ...baseCompareOptions,
+            baseDirectory: directory,
+            screenshotName: 'tiny',
+            screenshotAbsolutePath: actualPath,
+            pluginOptions: {
+              errorThreshold: 0,
+              failSilently: false,
+              pixelmatchOptions: {}
+            },
+            generateDiff: 'never'
+          })
+
+          expect(result.error).toBe("The 'tiny' image is different. Threshold limit of '0' exceeded: '0.0001'")
+          rmSync(directory, { recursive: true })
         })
 
         it('should calculate percentage difference correctly', async () => {
