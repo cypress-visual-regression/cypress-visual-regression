@@ -145,11 +145,14 @@ export const compareSnapshots = async (
       return result
     }
 
-    logger.error(`Error in visual regression found: ${percentage.toFixed(2)}`)
+    // Keep the exact value when rounding would hide that the threshold was exceeded
+    const rounded = percentage.toFixed(2)
+    const difference = Number(rounded) > options.pluginOptions.errorThreshold ? rounded : String(percentage)
+    logger.error(`Error in visual regression found: ${difference}`)
 
     result.error = `The '${options.screenshotName}' image is different. Threshold limit of '${
       options.pluginOptions.errorThreshold
-    }' exceeded: '${percentage.toFixed(2)}'`
+    }' exceeded: '${difference}'`
   }
   return result
 }
